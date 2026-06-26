@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>BienHoa GIS Explorer v3 — Phân Tích Địa Điểm Ăn Uống</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+/* ── RESET & TOKENS ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f5f7fa; --s1: #ffffff; --s2: #eef1f6; --s3: #e3e8f0;
+  --b1: #d8dee8; --b2: #c2cad8;
+  --green: #00a35a; --gdim: #00a35a14; --gsoft: #00a35a30;
+  --blue: #2563eb; --bdim: #2563eb14;
+  --orange: #e35d2b; --odim: #e35d2b14;
+  --purple: #9c4fb0; --pdim: #9c4fb014;
+  --yellow: #b8860b; --red: #d92d2d;
+  --text: #161c27; --t2: #5a6478; --t3: #94a0b4;
+  --font: 'Outfit', sans-serif; --mono: 'JetBrains Mono', monospace;
+  --r: 10px; --r2: 14px;
+  --sidebar-w: 300px; --detail-w: 280px; --header-h: 56px;
+  --focus: 0 0 0 3px #00a35a50;
+}
+
+/* ── BASE ── */
+html, body { height: 100%; font-family: var(--font); background: var(--bg); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; }
+
+/* ── SKIP LINK (accessibility) ── */
+.skip-link { position: absolute; top: -40px; left: 12px; background: var(--green); color: #07090f; padding: 6px 14px; border-radius: 0 0 8px 8px; font-weight: 700; font-size: 13px; z-index: 9999; text-decoration: none; transition: top .2s; }
+.skip-link:focus { top: 0; }
+
+/* ── FOCUS VISIBLE ── */
+:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
+
+/* ── LOADER ── */
+#ldr { position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; transition: opacity .5s; }
+#ldr.gone { opacity: 0; pointer-events: none; }
+.ldr-logo { display: flex; align-items: center; gap: 12px; }
+.ldr-icon { width: 44px; height: 44px; background: var(--green); border-radius: 12px; display: flex; align-items: center; justify-content: center; }
+.ldr-icon svg { width: 24px; height: 24px; stroke: #07090f; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ldr-title { font-size: 20px; font-weight: 800; letter-spacing: -.4px; }
+.ldr-title span { color: var(--green); }
+.ldr-bar { width: 180px; height: 2px; background: var(--b1); border-radius: 1px; overflow: hidden; }
+.ldr-fill { height: 100%; background: var(--green); border-radius: 1px; animation: ldrf 1.3s ease forwards; }
+@keyframes ldrf { from { width: 0; } to { width: 100%; } }
+.ldr-sub { font-size: 11px; color: var(--t3); font-family: var(--mono); letter-spacing: 1px; }
+
+/* ── HEADER ── */
+header { position: fixed; top: 0; left: 0; right: 0; height: var(--header-h); background: rgba(255,255,255,.92); backdrop-filter: blur(24px); border-bottom: 1px solid var(--b1); display: flex; align-items: center; padding: 0 16px; gap: 14px; z-index: 700; }
+.h-brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; text-decoration: none; }
+.h-icon { width: 30px; height: 30px; background: var(--green); border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.h-icon svg { width: 16px; height: 16px; stroke: #07090f; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.h-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.h-title em { color: var(--green); font-style: normal; }
+.h-sep { width: 1px; height: 18px; background: var(--b1); flex-shrink: 0; }
+.h-filters { display: flex; gap: 5px; flex: 1; flex-wrap: wrap; }
+.hfbtn { padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500; border: 1px solid var(--b1); color: var(--t2); background: transparent; cursor: pointer; transition: all .18s; font-family: var(--font); white-space: nowrap; }
+.hfbtn:hover { border-color: var(--b2); color: var(--text); }
+.hfbtn:focus-visible { box-shadow: var(--focus); }
+.hfbtn[aria-pressed="true"] { border-color: transparent; color: #07090f; font-weight: 600; }
+.hfbtn[data-c="all"][aria-pressed="true"], .hfbtn[data-c="cafe"][aria-pressed="true"] { background: var(--green); }
+.hfbtn[data-c="food"][aria-pressed="true"] { background: var(--blue); color: #ffffff; }
+.hfbtn[data-c="dessert"][aria-pressed="true"] { background: var(--orange); }
+.hfbtn[data-c="drink"][aria-pressed="true"] { background: var(--purple); }
+.h-meta { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.h-stat { font-size: 11px; color: var(--t3); font-family: var(--mono); }
+.h-stat b { color: var(--text); font-size: 13px; }
+.h-gis-btn { padding: 5px 11px; border-radius: 8px; font-size: 11px; font-weight: 600; border: 1px solid var(--b2); color: var(--green); background: var(--gdim); cursor: pointer; font-family: var(--mono); letter-spacing: .3px; transition: all .18s; }
+.h-gis-btn:hover { background: var(--gsoft); }
+.h-gis-btn:focus-visible { box-shadow: var(--focus); }
+.live { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--t3); font-family: var(--mono); }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s ease infinite; }
+@keyframes pulse { 0%,100%{opacity:1}50%{opacity:.3} }
+
+/* ── LAYOUT ── */
+.layout { position: fixed; top: var(--header-h); bottom: 0; left: 0; right: 0; display: flex; }
+
+/* ── SIDEBAR ── */
+.sidebar { width: var(--sidebar-w); flex-shrink: 0; background: var(--s1); border-right: 1px solid var(--b1); display: flex; flex-direction: column; overflow: hidden; transition: width .25s; }
+.sb-head { padding: 12px; border-bottom: 1px solid var(--b1); flex-shrink: 0; }
+.sb-search { position: relative; margin-bottom: 10px; }
+.sb-search input { width: 100%; background: var(--s2); border: 1px solid var(--b1); border-radius: var(--r); color: var(--text); padding: 9px 12px 9px 34px; font-size: 13px; font-family: var(--font); transition: border-color .18s; }
+.sb-search input:focus { outline: none; border-color: var(--green); box-shadow: var(--focus); }
+.sb-search input::placeholder { color: var(--t3); }
+.sb-search-ic { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.sb-search-ic svg { width: 14px; height: 14px; stroke: var(--t3); fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.sb-cats { display: flex; gap: 5px; flex-wrap: wrap; }
+.sbcat { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; border: 1px solid var(--b1); color: var(--t2); background: transparent; cursor: pointer; transition: all .18s; font-family: var(--font); }
+.sbcat:hover { border-color: var(--b2); color: var(--text); }
+.sbcat:focus-visible { box-shadow: var(--focus); }
+.sbcat[aria-pressed="true"] { border-color: transparent; color: #07090f; font-weight: 600; }
+.sbcat[data-c="all"][aria-pressed="true"], .sbcat[data-c="cafe"][aria-pressed="true"] { background: var(--green); }
+.sbcat[data-c="food"][aria-pressed="true"] { background: var(--blue); color: #ffffff; }
+.sbcat[data-c="dessert"][aria-pressed="true"] { background: var(--orange); }
+.sbcat[data-c="drink"][aria-pressed="true"] { background: var(--purple); }
+
+.sb-list { flex: 1; overflow-y: auto; padding: 10px; }
+.sb-list::-webkit-scrollbar { width: 3px; }
+.sb-list::-webkit-scrollbar-thumb { background: var(--b1); border-radius: 2px; }
+.sb-lbl { font-size: 10px; font-weight: 600; letter-spacing: 1.2px; color: var(--t3); font-family: var(--mono); text-transform: uppercase; padding: 6px 2px 5px; }
+
+.pcard { background: var(--s2); border: 1px solid var(--b1); border-radius: var(--r2); padding: 12px; margin-bottom: 7px; cursor: pointer; transition: all .2s; position: relative; }
+.pcard::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 3px 0 0 3px; background: transparent; transition: background .2s; }
+.pcard:hover, .pcard:focus-visible { border-color: var(--b2); background: var(--s3); outline: none; }
+.pcard.active { background: var(--s3); }
+.pcard.active[data-cat="cafe"] { border-color: var(--green); } .pcard.active[data-cat="cafe"]::after { background: var(--green); }
+.pcard.active[data-cat="food"] { border-color: var(--blue); } .pcard.active[data-cat="food"]::after { background: var(--blue); }
+.pcard.active[data-cat="dessert"] { border-color: var(--orange); } .pcard.active[data-cat="dessert"]::after { background: var(--orange); }
+.pcard.active[data-cat="drink"] { border-color: var(--purple); } .pcard.active[data-cat="drink"]::after { background: var(--purple); }
+
+.pc-top { display: flex; align-items: center; gap: 10px; }
+.pc-ava { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.pc-ava svg { width: 17px; height: 17px; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pc-info { flex: 1; min-width: 0; }
+.pc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 1px; }
+.pc-meta { font-size: 11px; color: var(--t2); }
+.pc-score { font-size: 12px; font-weight: 700; color: var(--yellow); flex-shrink: 0; }
+.pc-tags { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
+.pc-tag { padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 500; }
+.pc-tag.open { background: var(--gdim); color: var(--green); }
+.pc-tag.hot { background: #ffd74015; color: var(--yellow); }
+.pc-tag.std { background: var(--s1); color: var(--t3); border: 1px solid var(--b1); }
+
+/* ── MAP ── */
+#map { flex: 1; position: relative; }
+.map-legend { position: absolute; bottom: 30px; right: 12px; z-index: 600; background: rgba(255,255,255,.92); backdrop-filter: blur(14px); border: 1px solid var(--b1); border-radius: var(--r2); padding: 12px 14px; }
+.ml-title { font-size: 10px; font-weight: 600; letter-spacing: 1.2px; color: var(--t3); font-family: var(--mono); text-transform: uppercase; margin-bottom: 8px; }
+.ml-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; color: var(--t2); }
+.ml-row:last-child { margin: 0; }
+.ml-dot { width: 9px; height: 9px; border-radius: 3px; flex-shrink: 0; }
+
+/* GIS PANEL */
+.gis-panel { position: absolute; top: 12px; left: 12px; z-index: 600; background: rgba(255,255,255,.95); backdrop-filter: blur(14px); border: 1px solid var(--b1); border-radius: var(--r2); padding: 14px; min-width: 200px; display: none; }
+.gis-panel.show { display: block; }
+.gis-ptitle { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--t3); font-family: var(--mono); text-transform: uppercase; margin-bottom: 10px; }
+.gis-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 6px; gap: 12px; }
+.gis-row span { color: var(--t2); }
+.gis-row b { color: var(--text); font-family: var(--mono); font-size: 11px; }
+.gis-sep { height: 1px; background: var(--b1); margin: 8px 0; }
+.gis-nearest { margin-top: 8px; }
+.gis-nearest-title { font-size: 10px; color: var(--t3); font-family: var(--mono); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .8px; }
+.gis-nearest-item { font-size: 12px; color: var(--text); padding: 4px 0; border-bottom: 1px solid var(--b1); display: flex; justify-content: space-between; gap: 8px; }
+.gis-nearest-item:last-child { border: none; }
+.gis-nearest-item span { color: var(--t2); font-family: var(--mono); font-size: 11px; }
+
+/* ── ADVANCED ANALYSIS PANEL ── */
+.h-adv-btn { color: var(--blue); border-color: #448aff40; background: var(--bdim); }
+.h-adv-btn:hover { background: #448aff30; }
+.adv-panel { position: absolute; top: 12px; right: 12px; z-index: 600; background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border: 1px solid var(--b1); border-radius: var(--r2); padding: 14px; min-width: 240px; max-width: 260px; display: none; }
+.adv-panel.show { display: block; }
+.adv-title { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--t3); font-family: var(--mono); text-transform: uppercase; margin-bottom: 10px; }
+.adv-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.adv-tab { flex: 1; padding: 6px 8px; border-radius: 7px; font-size: 11px; font-weight: 600; border: 1px solid var(--b1); color: var(--t2); background: transparent; cursor: pointer; font-family: var(--font); transition: all .18s; }
+.adv-tab:hover { border-color: var(--b2); color: var(--text); }
+.adv-tab.active { border-color: var(--blue); color: var(--blue); background: var(--bdim); }
+.adv-section { display: none; }
+.adv-section.show { display: block; }
+.adv-desc { font-size: 11px; color: var(--t2); line-height: 1.5; margin-bottom: 10px; }
+.adv-slider-row { margin-bottom: 10px; }
+.adv-slider-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--t2); margin-bottom: 6px; }
+.adv-slider-label b { color: var(--blue); font-family: var(--mono); }
+.adv-slider { -webkit-appearance: none; width: 100%; height: 4px; border-radius: 2px; background: var(--b1); outline: none; }
+.adv-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--blue); cursor: pointer; box-shadow: 0 0 0 4px var(--bdim); }
+.adv-btn-row { display: flex; gap: 6px; margin-top: 4px; }
+.adv-action-btn { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--blue); color: #ffffff; background: var(--blue); font-size: 11px; font-weight: 700; cursor: pointer; font-family: var(--font); transition: opacity .18s; }
+.adv-action-btn:hover { opacity: .85; }
+.adv-action-btn.secondary { background: transparent; color: var(--blue); }
+.adv-stats { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--b1); }
+.adv-stat-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+.adv-stat-row span { color: var(--t2); }
+.adv-stat-row b { color: var(--text); font-family: var(--mono); font-size: 11px; }
+.adv-hint { font-size: 10px; color: var(--t3); margin-top: 8px; line-height: 1.5; font-style: italic; }
+.adv-legend-grad { height: 10px; border-radius: 5px; margin: 8px 0 4px; background: linear-gradient(90deg, #0000ff, #00ffff, #00ff00, #ffff00, #ff0000); }
+.adv-legend-labels { display: flex; justify-content: space-between; font-size: 9px; color: var(--t3); font-family: var(--mono); }
+
+.sbar { position: absolute; bottom: 0; left: 0; right: 0; height: 26px; background: rgba(255,255,255,.92); border-top: 1px solid var(--b1); display: flex; align-items: center; padding: 0 12px; gap: 12px; font-size: 10px; color: var(--t3); font-family: var(--mono); z-index: 600; }
+.sbar-sep { width: 1px; height: 10px; background: var(--b1); }
+
+/* popup */
+.leaflet-popup-content-wrapper { background: var(--s3)!important; border: 1px solid var(--b2)!important; border-radius: var(--r2)!important; box-shadow: 0 10px 28px rgba(0,0,0,.18)!important; color: var(--text)!important; }
+.leaflet-popup-tip { background: var(--s3)!important; }
+.leaflet-popup-content { margin: 14px 16px!important; font-family: var(--font)!important; }
+.lpp-name { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+.lpp-meta { font-size: 11px; color: var(--t2); margin-bottom: 5px; }
+.lpp-score { font-size: 12px; font-weight: 700; color: var(--yellow); margin-bottom: 9px; }
+.lpp-source { font-size: 10px; color: var(--t3); margin-bottom: 8px; font-family: var(--mono); }
+.lpp-btn { padding: 7px 14px; border: none; border-radius: 8px; background: var(--green); color: #07090f; font-size: 11px; font-weight: 700; cursor: pointer; font-family: var(--font); }
+.leaflet-control-zoom a { background: var(--s2)!important; border: 1px solid var(--b1)!important; color: var(--text)!important; }
+.leaflet-control-zoom a:hover { background: var(--s3)!important; color: var(--green)!important; }
+
+/* ── DETAIL ── */
+.dpanel { width: 0; flex-shrink: 0; background: var(--s1); border-left: 1px solid var(--b1); transition: width .28s cubic-bezier(.4,0,.2,1); display: flex; flex-direction: column; overflow: hidden; }
+.dpanel.open { width: var(--detail-w); }
+.dp-inner { width: var(--detail-w); height: 100%; overflow-y: auto; display: flex; flex-direction: column; }
+.dp-inner::-webkit-scrollbar { width: 3px; }
+.dp-inner::-webkit-scrollbar-thumb { background: var(--b1); }
+.dp-hero { padding: 18px; border-bottom: 1px solid var(--b1); position: relative; }
+.dp-close { position: absolute; top: 14px; right: 14px; width: 26px; height: 26px; background: var(--s2); border: 1px solid var(--b1); border-radius: 7px; color: var(--t2); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all .18s; }
+.dp-close:hover { background: var(--b1); color: var(--text); }
+.dp-close:focus-visible { box-shadow: var(--focus); }
+.dp-close svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 2.5; fill: none; stroke-linecap: round; }
+.dp-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; margin-bottom: 8px; font-family: var(--mono); }
+.dp-name { font-size: 16px; font-weight: 800; line-height: 1.3; margin-bottom: 6px; letter-spacing: -.3px; }
+.dp-stars { font-size: 14px; color: var(--yellow); margin-bottom: 2px; }
+.dp-rtxt { font-size: 11px; color: var(--t2); }
+.dp-body { padding: 14px; flex: 1; }
+.dp-row { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--b1); align-items: flex-start; }
+.dp-row:last-of-type { border: none; }
+.dp-row-ic { width: 30px; height: 30px; background: var(--s2); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dp-row-ic svg { width: 13px; height: 13px; stroke: var(--t2); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dp-row-lbl { font-size: 10px; color: var(--t3); font-family: var(--mono); letter-spacing: .5px; margin-bottom: 2px; text-transform: uppercase; }
+.dp-row-val { font-size: 12px; line-height: 1.5; }
+.dp-sec { font-size: 10px; font-weight: 600; letter-spacing: 1.2px; color: var(--t3); font-family: var(--mono); text-transform: uppercase; margin: 14px 0 7px; }
+.dp-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.dp-chip { padding: 3px 9px; background: var(--s2); border: 1px solid var(--b1); border-radius: 5px; font-size: 11px; color: var(--t2); }
+.dp-chip.on { border-color: var(--green); color: var(--green); background: var(--gdim); }
+.dp-src { font-size: 10px; color: var(--t3); font-family: var(--mono); padding: 8px; background: var(--s2); border-radius: 6px; line-height: 1.6; margin-bottom: 10px; }
+.dp-desc { font-size: 12px; color: var(--t2); line-height: 1.7; margin-bottom: 14px; }
+.dp-btn { width: 100%; padding: 10px; background: var(--green); border: none; border-radius: var(--r); color: #07090f; font-family: var(--font); font-size: 12px; font-weight: 700; cursor: pointer; transition: opacity .15s; }
+.dp-btn:hover { opacity: .85; }
+.dp-btn:focus-visible { box-shadow: var(--focus); }
+
+/* ── RESPONSIVE BREAKPOINTS ── */
+@media (max-width: 1024px) {
+  :root { --sidebar-w: 260px; --detail-w: 250px; }
+}
+@media (max-width: 768px) {
+  :root { --sidebar-w: 220px; --detail-w: 220px; }
+  .h-filters { display: none; }
+  .h-meta .h-stat:first-child { display: none; }
+}
+@media (max-width: 600px) {
+  :root { --sidebar-w: 100%; --detail-w: 100%; }
+  .layout { flex-direction: column; }
+  .sidebar { width: 100%; max-height: 40vh; border-right: none; border-bottom: 1px solid var(--b1); }
+  .dpanel.open { width: 100%; position: absolute; top: 0; bottom: 0; left: 0; right: 0; z-index: 650; }
+  .map-legend { display: none; }
+}
+</style>
+</head>
+<body>
+<a href="#map" class="skip-link">Bỏ qua điều hướng, đến bản đồ</a>
+
+<div id="ldr" aria-live="polite" aria-label="Đang tải bản đồ">
+  <div class="ldr-logo">
+    <div class="ldr-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg></div>
+    <div class="ldr-title">BienHoa <span>GIS</span></div>
+  </div>
+  <div class="ldr-bar"><div class="ldr-fill"></div></div>
+  <div class="ldr-sub">LOADING MAP ENGINE...</div>
+</div>
+
+<header role="banner">
+  <a href="#" class="h-brand" aria-label="BienHoa GIS Explorer - Trang chủ">
+    <div class="h-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/></svg></div>
+    <div class="h-title">BienHoa <em>GIS</em></div>
+  </a>
+  <div class="h-sep" aria-hidden="true"></div>
+  <nav class="h-filters" role="navigation" aria-label="Lọc theo danh mục">
+    <button class="hfbtn" data-c="all" aria-pressed="true">Tất cả</button>
+    <button class="hfbtn" data-c="cafe" aria-pressed="false">Cà phê</button>
+    <button class="hfbtn" data-c="food" aria-pressed="false">Ăn uống</button>
+    <button class="hfbtn" data-c="dessert" aria-pressed="false">Tráng miệng</button>
+    <button class="hfbtn" data-c="drink" aria-pressed="false">Đồ uống</button>
+  </nav>
+  <div class="h-meta">
+    <div class="h-stat"><b id="hv">20</b> địa điểm</div>
+    <button class="h-gis-btn" id="gis-toggle" aria-expanded="false" aria-controls="gis-panel">GIS ANALYSIS</button>
+    <button class="h-gis-btn h-adv-btn" id="adv-toggle" aria-expanded="false" aria-controls="adv-panel">PHÂN TÍCH NÂNG CAO</button>
+    <div class="live"><div class="live-dot" aria-hidden="true"></div><span aria-label="Dữ liệu trực tiếp">LIVE</span></div>
+  </div>
+</header>
+
+<div class="layout" role="main">
+  <aside class="sidebar" aria-label="Danh sách địa điểm">
+    <div class="sb-head">
+      <div class="sb-search" role="search">
+        <span class="sb-search-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+        <input id="qinput" type="search" placeholder="Tìm quán, địa chỉ..." aria-label="Tìm kiếm địa điểm"/>
+      </div>
+      <div class="sb-cats" role="group" aria-label="Lọc danh mục">
+        <button class="sbcat" data-c="all" aria-pressed="true">Tất cả</button>
+        <button class="sbcat" data-c="cafe" aria-pressed="false">Cà phê</button>
+        <button class="sbcat" data-c="food" aria-pressed="false">Ăn uống</button>
+        <button class="sbcat" data-c="dessert" aria-pressed="false">Tráng miệng</button>
+        <button class="sbcat" data-c="drink" aria-pressed="false">Đồ uống</button>
+      </div>
+    </div>
+    <div class="sb-list" id="sblist" role="list" aria-label="Danh sách địa điểm"></div>
+  </aside>
+
+  <div id="map" tabindex="0" aria-label="Bản đồ địa điểm ăn uống Biên Hòa" style="position:relative;flex:1">
+    <!-- GIS Analysis Panel -->
+    <div class="gis-panel" id="gis-panel" role="region" aria-label="Phân tích GIS">
+      <div class="gis-ptitle">GIS Analysis</div>
+      <div class="gis-row"><span>Tổng địa điểm</span><b id="ga-total">20</b></div>
+      <div class="gis-row"><span>Đang hiển thị</span><b id="ga-vis">20</b></div>
+      <div class="gis-row"><span>Trong viewport</span><b id="ga-vp">—</b></div>
+      <div class="gis-row"><span>Rating trung bình</span><b id="ga-avg">—</b></div>
+      <div class="gis-sep"></div>
+      <div class="gis-row"><span>Phân bổ:</span></div>
+      <div class="gis-row"><span>• Cà phê</span><b id="ga-cafe">5</b></div>
+      <div class="gis-row"><span>• Ăn uống</span><b id="ga-food">9</b></div>
+      <div class="gis-row"><span>• Tráng miệng</span><b id="ga-dessert">3</b></div>
+      <div class="gis-row"><span>• Đồ uống</span><b id="ga-drink">3</b></div>
+      <div class="gis-sep"></div>
+      <div class="gis-nearest">
+        <div class="gis-nearest-title">Gần bản đồ nhất</div>
+        <div id="ga-nearest"></div>
+      </div>
+    </div>
+
+    <!-- Advanced Spatial Analysis Panel -->
+    <div class="adv-panel" id="adv-panel" role="region" aria-label="Phân tích không gian nâng cao">
+      <div class="adv-title">Phân tích không gian nâng cao</div>
+      <div class="adv-tabs" role="tablist">
+        <button class="adv-tab active" data-tab="buffer" role="tab" aria-selected="true">Vùng phục vụ</button>
+        <button class="adv-tab" data-tab="heat" role="tab" aria-selected="false">Mật độ (KDE)</button>
+      </div>
+
+      <!-- TAB: Buffer / Service Area -->
+      <div class="adv-section show" id="adv-buffer" role="tabpanel">
+        <div class="adv-desc">Click vào một điểm trên bản đồ để vẽ vùng đệm (buffer) bán kính tùy chọn, đếm số địa điểm khác nằm trong vùng phục vụ đó.</div>
+        <div class="adv-slider-row">
+          <div class="adv-slider-label"><span>Bán kính buffer</span><b id="buf-rval">500 m</b></div>
+          <input type="range" class="adv-slider" id="buf-radius" min="100" max="2000" step="100" value="500"/>
+        </div>
+        <div class="adv-btn-row">
+          <button class="adv-action-btn secondary" id="buf-clear">Xóa buffer</button>
+        </div>
+        <div class="adv-stats" id="buf-stats" style="display:none">
+          <div class="adv-stat-row"><span>Tâm buffer</span><b id="buf-center">—</b></div>
+          <div class="adv-stat-row"><span>Số điểm trong vùng</span><b id="buf-count">0</b></div>
+          <div class="adv-stat-row"><span>Mật độ</span><b id="buf-density">—</b></div>
+        </div>
+        <div class="adv-hint">Phương pháp: Buffer Analysis — vùng đệm hình tròn bán kính cố định quanh điểm chọn, kiểm tra POI nằm trong bằng khoảng cách Haversine ≤ R.</div>
+      </div>
+
+      <!-- TAB: Heatmap / KDE -->
+      <div class="adv-section" id="adv-heat" role="tabpanel">
+        <div class="adv-desc">Bản đồ nhiệt thể hiện mật độ phân bố địa điểm — vùng càng đỏ thì mật độ POI càng cao.</div>
+        <div class="adv-slider-row">
+          <div class="adv-slider-label"><span>Bán kính ảnh hưởng (KDE)</span><b id="heat-rval">35 px</b></div>
+          <input type="range" class="adv-slider" id="heat-radius" min="15" max="60" step="5" value="35"/>
+        </div>
+        <div class="adv-btn-row">
+          <button class="adv-action-btn" id="heat-toggle">Hiện Heatmap</button>
+        </div>
+        <div class="adv-legend-grad" aria-hidden="true"></div>
+        <div class="adv-legend-labels"><span>Thấp</span><span>Trung bình</span><span>Cao</span></div>
+        <div class="adv-hint">Phương pháp: Kernel Density Estimation (KDE) — ước lượng mật độ điểm liên tục bằng hàm nhân Gaussian, trọng số theo rating từng địa điểm.</div>
+      </div>
+    </div>
+
+    <div class="map-legend" aria-label="Chú giải bản đồ" role="img">
+      <div class="ml-title">Danh mục</div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--green)" aria-hidden="true"></div><span>Cà phê</span></div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--blue)" aria-hidden="true"></div><span>Ăn uống</span></div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--orange)" aria-hidden="true"></div><span>Tráng miệng</span></div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--purple)" aria-hidden="true"></div><span>Đồ uống</span></div>
+    </div>
+
+    <div class="sbar" aria-label="Thông tin kỹ thuật">
+      <span>OSM + Leaflet 1.9.4</span>
+      <div class="sbar-sep" aria-hidden="true"></div>
+      <span>WGS84 · EPSG:4326</span>
+      <div class="sbar-sep" aria-hidden="true"></div>
+      <span id="coord" aria-live="polite" aria-label="Tọa độ chuột">10.9470°N 106.8210°E</span>
+      <div class="sbar-sep" aria-hidden="true"></div>
+      <span>Nguồn: OSM + Khảo sát thực địa 05/2025</span>
+    </div>
+  </div>
+
+  <aside class="dpanel" id="dp" role="complementary" aria-label="Chi tiết địa điểm" aria-hidden="true">
+    <div class="dp-inner">
+      <div class="dp-hero">
+        <button class="dp-close" id="dpclose" aria-label="Đóng panel chi tiết">
+          <svg viewBox="0 0 14 14"><line x1="1" y1="1" x2="13" y2="13"/><line x1="13" y1="1" x2="1" y2="13"/></svg>
+        </button>
+        <div class="dp-badge" id="dp-badge">—</div>
+        <div class="dp-name" id="dp-name">—</div>
+        <div class="dp-stars" id="dp-stars" aria-label="Đánh giá sao">—</div>
+        <div class="dp-rtxt" id="dp-rtxt">—</div>
+      </div>
+      <div class="dp-body">
+        <div class="dp-row"><div class="dp-row-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg></div><div><div class="dp-row-lbl">Địa chỉ</div><div class="dp-row-val" id="dp-addr">—</div></div></div>
+        <div class="dp-row"><div class="dp-row-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div><div><div class="dp-row-lbl">Giờ mở cửa</div><div class="dp-row-val" id="dp-hrs">—</div></div></div>
+        <div class="dp-row"><div class="dp-row-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 9.81 19.79 19.79 0 01.4 1.14 2 2 0 012 0h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 14.92z"/></svg></div><div><div class="dp-row-lbl">Điện thoại</div><div class="dp-row-val" id="dp-tel">—</div></div></div>
+        <div class="dp-row"><div class="dp-row-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg></div><div><div class="dp-row-lbl">Mức giá (VND/người)</div><div class="dp-row-val" id="dp-price">—</div></div></div>
+        <div class="dp-sec">Tiện ích</div>
+        <div class="dp-chips" id="dp-chips"></div>
+        <div class="dp-sec">Nguồn dữ liệu</div>
+        <div class="dp-src" id="dp-src">—</div>
+        <div class="dp-sec">Mô tả</div>
+        <p class="dp-desc" id="dp-desc">—</p>
+        <button class="dp-btn" id="dp-dir">Chỉ đường Google Maps ↗</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script>
+/* ══════════════════════════════════════════════
+   MODULE: Constants & Config
+══════════════════════════════════════════════ */
+const CONFIG = {
+  center: [10.9470, 106.8210],
+  zoom: 15,
+  tileUrl: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+  dataSource: 'Khảo sát thực địa TP.Biên Hòa, tháng 5/2025 + xác thực tọa độ qua OSM Nominatim',
+  collectedDate: '2025-05-10'
+};
+const CAT_COLOR = { cafe:'#00e676', food:'#448aff', dessert:'#ff7043', drink:'#ce93d8' };
+const CAT_LABEL = { cafe:'Cà phê', food:'Ăn uống', dessert:'Tráng miệng', drink:'Đồ uống' };
+const SVG_PATHS = {
+  cafe: '<path d="M18 8h1a4 4 0 010 8h-1"/><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/>',
+  food: '<path d="M3 11l19-9-9 19-2-8-8-2z"/>',
+  dessert: '<path d="M12 2a7 7 0 017 7c0 5-7 13-7 13S5 14 5 9a7 7 0 017-7z"/><circle cx="12" cy="9" r="2.5"/>',
+  drink: '<path d="M8 2h8l1 7H7L8 2z"/><path d="M7 9c0 5 2.5 9 5 9s5-4 5-9"/>'
+};
+
+/* ══════════════════════════════════════════════
+   MODULE: Data (loaded from JSON inline)
+══════════════════════════════════════════════ */
+const PLACES = [
+  {id:1,name:'Highlands Coffee',category:'cafe',lat:10.9456,lng:106.8234,address:'Vincom Center Biên Hòa, Đường 30/4, P.Thanh Bình',hours:'07:00–22:30',phone:'1800 6099',rating:4.5,review_count:312,price_range:'30.000–80.000',amenities:['WiFi','Điều hòa','Tầng lầu','Đặt bàn'],tags:['Mở cửa','Nổi tiếng'],description:'Chuỗi cà phê lớn toàn quốc, không gian rộng rãi, WiFi tốc độ cao, phù hợp làm việc và học nhóm.'},
+  {id:2,name:'The Coffee House',category:'cafe',lat:10.9503,lng:106.8147,address:'129 Phạm Văn Thuận, P.Thống Nhất',hours:'07:00–22:00',phone:'1800 6988',rating:4.4,review_count:247,price_range:'35.000–75.000',amenities:['WiFi','Điều hòa','Ổ cắm điện'],tags:['Mở cửa'],description:'Không gian ấm áp. Nổi tiếng với trà đào cam sả và cà phê muối đặc trưng.'},
+  {id:3,name:'Phúc Long',category:'cafe',lat:10.9482,lng:106.8203,address:'AEON Mall Long Khánh, QL1A',hours:'09:00–21:30',phone:'028 3636 3636',rating:4.6,review_count:456,price_range:'40.000–90.000',amenities:['WiFi','Điều hòa','Đặt bàn'],tags:['Nổi bật','Mở cửa'],description:'50 năm kinh nghiệm. Trà Olong sữa và cà phê Phúc Long là đặc trưng không thể bỏ qua.'},
+  {id:4,name:'Cà Phê Vợt Ông Già',category:'cafe',lat:10.9424,lng:106.8269,address:'68 Nguyễn Văn Trị, P.Quyết Thắng',hours:'05:30–11:00',phone:'N/A',rating:4.8,review_count:892,price_range:'15.000–25.000',amenities:['Truyền thống','Bánh mì'],tags:['Nổi tiếng','Buổi sáng'],description:'Hơn 40 năm pha cà phê vợt truyền thống. Hương vị đậm đà đặc trưng miền Nam, giá bình dân.'},
+  {id:5,name:'Trung Nguyên Legend',category:'cafe',lat:10.9521,lng:106.8178,address:'45 Đồng Khởi, P.Tân Hiệp',hours:'07:00–22:00',phone:'1800 1234',rating:4.3,review_count:178,price_range:'45.000–120.000',amenities:['WiFi','Điều hòa','Phòng VIP'],tags:['Sang trọng','Mở cửa'],description:'Không gian sang trọng, cà phê đặc sản Tây Nguyên, pha chế chuyên nghiệp.'},
+  {id:6,name:'Biên Hòa Kitchen',category:'food',lat:10.9445,lng:106.8188,address:'23 Hưng Đạo Vương, P.Trung Dũng',hours:'10:00–22:00',phone:'025 1234 5678',rating:4.5,review_count:334,price_range:'80.000–200.000',amenities:['Phòng riêng','Điều hòa','Đặt bàn'],tags:['Mở cửa','Đặc sản'],description:'Chuyên đặc sản Đồng Nai và Nam Bộ. Lẩu cá kèo và bún bò Huế nổi tiếng.'},
+  {id:7,name:'Bún Riêu Cua Dì Tư',category:'food',lat:10.9468,lng:106.8256,address:'12 Trần Quang Diệu, P.Thống Nhất',hours:'06:00–13:00',phone:'N/A',rating:4.7,review_count:621,price_range:'35.000–55.000',amenities:['Truyền thống','Bình dân'],tags:['Buổi sáng','Nổi tiếng'],description:'30 năm nước dùng cua đồng tươi, cà chua chín, rau sống Nam Bộ đặc trưng.'},
+  {id:8,name:'KFC Vincom',category:'food',lat:10.9459,lng:106.8230,address:'Vincom Center Biên Hòa, Tầng 1',hours:'10:00–22:00',phone:'1800 5454',rating:4.0,review_count:289,price_range:'50.000–150.000',amenities:['Điều hòa','WiFi'],tags:['Mở cửa'],description:'Chuỗi gà rán quốc tế nổi tiếng, không gian sạch sẽ, nhiều combo ưu đãi.'},
+  {id:9,name:'Cơm Tấm Thuận Kiều',category:'food',lat:10.9512,lng:106.8220,address:'78 Nguyễn Ái Quốc, P.Tân Hiệp',hours:'06:00–20:00',phone:'025 9876 5432',rating:4.6,review_count:445,price_range:'40.000–70.000',amenities:['Bình dân','Đông khách','Tự chọn'],tags:['Mở cửa','Nổi bật'],description:'Cơm tấm sườn bì chả chuẩn vị miền Nam. Sườn nướng than hoa thơm lừng.'},
+  {id:10,name:'Phở Hà Nội',category:'food',lat:10.9437,lng:106.8201,address:'34 Lê Văn Duyệt, P.Quyết Thắng',hours:'05:30–14:00',phone:'N/A',rating:4.5,review_count:312,price_range:'50.000–80.000',amenities:['Truyền thống','Nước dùng xương'],tags:['Buổi sáng','Mở cửa'],description:'Nước dùng hầm xương bò 12 tiếng, thịt bò tươi, phở chuẩn vị Bắc.'},
+  {id:11,name:'Bánh Ngọt An An',category:'dessert',lat:10.9478,lng:106.8167,address:'56 Võ Thị Sáu, P.Tân Tiến',hours:'09:00–21:00',phone:'025 1111 2222',rating:4.7,review_count:238,price_range:'25.000–80.000',amenities:['Điều hòa','Giao hàng','Đặt riêng'],tags:['Mở cửa'],description:'Bánh ngọt Pháp: croissant, éclair, macaron và bánh kem đặt theo yêu cầu.'},
+  {id:12,name:'Gong Cha',category:'drink',lat:10.9494,lng:106.8215,address:'Mega Mall Biên Hòa, P.Long Bình Tân',hours:'10:00–22:00',phone:'N/A',rating:4.4,review_count:367,price_range:'45.000–85.000',amenities:['Điều hòa','Topping đa dạng','Tùy chỉnh ngọt'],tags:['Mở cửa','Trà sữa'],description:'Trà sữa Đài Loan nổi tiếng thế giới. Trà tươi pha mỗi ngày, trân châu đen và phô mai cream.'},
+  {id:13,name:'Nước Mía Siêu Sạch',category:'drink',lat:10.9430,lng:106.8245,address:'102 Phan Đình Phùng, P.Trung Dũng',hours:'07:00–20:00',phone:'N/A',rating:4.8,review_count:512,price_range:'15.000–25.000',amenities:['Mía tươi','Bình dân'],tags:['Giải khát','Nổi tiếng'],description:'Nước mía vắt tại chỗ, thêm tắc hoặc gừng. Giải nhiệt số 1 mùa nắng Biên Hòa.'},
+  {id:14,name:'Kem Dừa Cô Ba',category:'dessert',lat:10.9510,lng:106.8190,address:'89 Bùi Văn Hòa, P.Long Bình',hours:'14:00–22:00',phone:'N/A',rating:4.6,review_count:289,price_range:'20.000–45.000',amenities:['Truyền thống','Mang đi'],tags:['Buổi chiều','Nổi tiếng'],description:'Kem dừa thủ công trong gáo dừa tươi. Đặc sản Biên Hòa, không phụ gia.'},
+  {id:15,name:'Lẩu Thái Tom Yum',category:'food',lat:10.9466,lng:106.8175,address:'67 Mai Xuân Thưởng, P.Hòa Bình',hours:'11:00–23:00',phone:'025 5555 6666',rating:4.3,review_count:167,price_range:'120.000–300.000',amenities:['Phòng riêng','Điều hòa','Đặt bàn'],tags:['Tối','Nhóm'],description:'Lẩu Thái hải sản tươi sống. Nước tom yum chua cay, phù hợp liên hoan nhóm đông.'},
+  {id:16,name:'Bánh Mì Hoa Mã',category:'food',lat:10.9440,lng:106.8260,address:'25 Tân Tiến, P.Tân Tiến',hours:'06:00–11:00',phone:'N/A',rating:4.9,review_count:1024,price_range:'15.000–30.000',amenities:['Truyền thống','Bình dân'],tags:['Buổi sáng','Mở cửa','Nổi bật'],description:'40 năm giòn rụm chuẩn Sài Gòn. Nhân đầy đặn, nước sốt đúng vị truyền thống.'},
+  {id:17,name:'Chè Bà Ba',category:'dessert',lat:10.9499,lng:106.8234,address:'44 Nguyễn Văn Nghĩa, P.Hòa Bình',hours:'15:00–22:30',phone:'N/A',rating:4.7,review_count:398,price_range:'20.000–40.000',amenities:['Truyền thống','30+ loại chè'],tags:['Chiều tối','Nổi tiếng'],description:'25 năm bán chè, hơn 30 loại chè Nam Bộ. Chè thưng, sâm bổ lượng, ba màu đều ngon.'},
+  {id:18,name:'Sinh Tố Tươi Lan',category:'drink',lat:10.9520,lng:106.8250,address:'Chợ Biên Hòa, P.Tân Tiến',hours:'07:00–19:00',phone:'N/A',rating:4.5,review_count:276,price_range:'20.000–40.000',amenities:['Trái cây tươi','Không đường hóa học'],tags:['Giải khát','Mở cửa'],description:'Sinh tố và nước ép 100% trái cây tươi. Xoài, bơ, dâu, ổi, dưa hấu quanh năm.'},
+  {id:19,name:'Pizza Hut',category:'food',lat:10.9488,lng:106.8198,address:'Vincom Center Biên Hòa, Tầng 2',hours:'10:00–22:00',phone:'1900 2099',rating:4.1,review_count:223,price_range:'100.000–350.000',amenities:['Điều hòa','WiFi','Giao hàng'],tags:['Mở cửa'],description:'Pizza đa dạng đế dày đế mỏng. Buffet trưa hấp dẫn từ thứ Hai đến thứ Sáu.'},
+  {id:20,name:'Mực Nướng Biển Xanh',category:'food',lat:10.9453,lng:106.8182,address:'190 Đồng Khởi, P.Tân Phong',hours:'17:00–23:00',phone:'025 7777 8888',rating:4.6,review_count:534,price_range:'100.000–400.000',amenities:['Hải sản tươi','Ngoài trời','Nhóm lớn'],tags:['Tối','Hải sản'],description:'Hải sản tươi nướng than hoa. Mực muối ớt, ốc hương, tôm càng xanh hấp bia.'}
+];
+
+/* ══════════════════════════════════════════════
+   MODULE: Map
+══════════════════════════════════════════════ */
+const map = L.map('map', { center: CONFIG.center, zoom: CONFIG.zoom, zoomControl: false });
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+L.control.scale({ position: 'bottomleft', metric: true, imperial: false }).addTo(map);
+L.tileLayer(CONFIG.tileUrl, {
+  attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a> © <a href="https://carto.com">CARTO</a>',
+  subdomains: 'abcd', maxZoom: 20, updateWhenZooming: false
+}).addTo(map);
+
+map.on('mousemove', function(e) {
+  document.getElementById('coord').textContent = e.latlng.lat.toFixed(4) + '°N ' + e.latlng.lng.toFixed(4) + '°E';
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: Marker Clustering
+══════════════════════════════════════════════ */
+const clusterGroup = L.markerClusterGroup({
+  maxClusterRadius: 50,
+  iconCreateFunction: function(cluster) {
+    const count = cluster.getChildCount();
+    return L.divIcon({
+      html: '<div style="width:38px;height:38px;background:#00e67618;border:2px solid #00e676;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#00e676;font-family:JetBrains Mono,monospace">' + count + '</div>',
+      className: '', iconSize: [38, 38]
+    });
+  }
+});
+
+const MARKERS = {};
+function createMarker(place) {
+  const c = CAT_COLOR[place.category];
+  const icon = L.divIcon({
+    className: '',
+    html: '<div style="width:34px;height:34px;background:' + c + '15;border:1.5px solid ' + c + '80;border-radius:9px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px ' + c + '22" role="img" aria-label="' + place.name + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + SVG_PATHS[place.category] + '</svg></div>',
+    iconSize: [34, 34], iconAnchor: [17, 17]
+  });
+  const marker = L.marker([place.lat, place.lng], { icon, alt: place.name });
+  marker.bindPopup(
+    '<div class="lpp-name">' + place.name + '</div>' +
+    '<div class="lpp-meta">' + CAT_LABEL[place.category] + ' · ' + place.hours + '</div>' +
+    '<div class="lpp-score">★ ' + place.rating + ' <span style="color:var(--t2);font-weight:400">(' + place.review_count + ' đánh giá)</span></div>' +
+    '<div class="lpp-source">Nguồn: ' + CONFIG.dataSource + '</div>' +
+    '<button class="lpp-btn" onclick="openDetail(' + place.id + ')">Xem chi tiết →</button>',
+    { closeButton: false, maxWidth: 230 }
+  );
+  marker.on('click', function() { openDetail(place.id); highlightCard(place.id); });
+  return marker;
+}
+
+PLACES.forEach(function(p) {
+  MARKERS[p.id] = createMarker(p);
+  clusterGroup.addLayer(MARKERS[p.id]);
+});
+map.addLayer(clusterGroup);
+
+/* ══════════════════════════════════════════════
+   MODULE: GIS Analysis — Viewport Filter & Nearest
+══════════════════════════════════════════════ */
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function updateGISAnalysis(visiblePlaces) {
+  const bounds = map.getBounds();
+  const inView = visiblePlaces.filter(function(p) {
+    return bounds.contains([p.lat, p.lng]);
+  });
+  document.getElementById('ga-vp').textContent = inView.length;
+
+  const avgRating = inView.length
+    ? (inView.reduce(function(s,p) { return s + p.rating; }, 0) / inView.length).toFixed(2)
+    : '—';
+  document.getElementById('ga-avg').textContent = avgRating;
+
+  const center = map.getCenter();
+  const nearest = [...visiblePlaces].sort(function(a,b) {
+    return haversine(center.lat, center.lng, a.lat, a.lng) - haversine(center.lat, center.lng, b.lat, b.lng);
+  }).slice(0, 3);
+
+  document.getElementById('ga-nearest').innerHTML = nearest.map(function(p) {
+    const dist = (haversine(center.lat, center.lng, p.lat, p.lng) / 1000).toFixed(2);
+    return '<div class="gis-nearest-item">' + p.name.substring(0,18) + '… <span>' + dist + ' km</span></div>';
+  }).join('');
+}
+
+map.on('moveend', function() {
+  updateGISAnalysis(currentFiltered);
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: Sidebar List
+══════════════════════════════════════════════ */
+let currentFiltered = PLACES.slice();
+
+function renderList(arr) {
+  currentFiltered = arr;
+  const el = document.getElementById('sblist');
+  el.innerHTML = '<div class="sb-lbl" role="status" aria-live="polite">' + arr.length + ' địa điểm</div>';
+  arr.forEach(function(p) {
+    const c = CAT_COLOR[p.category];
+    const card = document.createElement('div');
+    card.className = 'pcard';
+    card.id = 'card-' + p.id;
+    card.dataset.cat = p.category;
+    card.setAttribute('role', 'listitem');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-label', p.name + ', ' + CAT_LABEL[p.category] + ', ' + p.price_range + ' VND');
+    card.innerHTML =
+      '<div class="pc-top">' +
+        '<div class="pc-ava" style="background:' + c + '12;border:1px solid ' + c + '30" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + SVG_PATHS[p.category] + '</svg></div>' +
+        '<div class="pc-info"><div class="pc-name">' + p.name + '</div><div class="pc-meta">' + CAT_LABEL[p.category] + ' · ' + p.price_range + ' ₫</div></div>' +
+        '<div class="pc-score" aria-label="Đánh giá ' + p.rating + ' trên 5">★' + p.rating + '</div>' +
+      '</div>' +
+      '<div class="pc-tags">' + p.tags.map(function(t) {
+        return '<span class="pc-tag ' + (t==='Mở cửa'?'open':t.includes('Nổi')?'hot':'std') + '">' + t + '</span>';
+      }).join('') + '</div>';
+
+    function activate() {
+      map.flyTo([p.lat, p.lng], 17, { duration: 0.8 });
+      setTimeout(function() { MARKERS[p.id].openPopup(); }, 750);
+      openDetail(p.id);
+      highlightCard(p.id);
+    }
+    card.addEventListener('click', activate);
+    card.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } });
+    el.appendChild(card);
+  });
+
+  document.getElementById('hv').textContent = arr.length;
+  document.getElementById('ga-vis').textContent = arr.length;
+  updateGISAnalysis(arr);
+}
+
+function highlightCard(id) {
+  document.querySelectorAll('.pcard').forEach(function(c) { c.classList.remove('active'); });
+  const c = document.getElementById('card-' + id);
+  if (c) { c.classList.add('active'); c.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+
+/* ══════════════════════════════════════════════
+   MODULE: Detail Panel
+══════════════════════════════════════════════ */
+function openDetail(id) {
+  const p = PLACES.find(function(x) { return x.id === id; });
+  if (!p) return;
+  const c = CAT_COLOR[p.category];
+  const badge = document.getElementById('dp-badge');
+  badge.textContent = CAT_LABEL[p.category];
+  badge.style.cssText = 'background:' + c + '15;color:' + c + ';border:1px solid ' + c + '40';
+  document.getElementById('dp-name').textContent = p.name;
+  document.getElementById('dp-stars').textContent = '★'.repeat(Math.round(p.rating)) + '☆'.repeat(5 - Math.round(p.rating));
+  document.getElementById('dp-stars').setAttribute('aria-label', p.rating + ' trên 5 sao');
+  document.getElementById('dp-rtxt').textContent = p.rating + ' · ' + p.review_count + ' đánh giá';
+  document.getElementById('dp-addr').textContent = p.address;
+  document.getElementById('dp-hrs').textContent = p.hours;
+  document.getElementById('dp-tel').textContent = p.phone;
+  document.getElementById('dp-price').textContent = p.price_range + ' VND / người';
+  document.getElementById('dp-chips').innerHTML = p.amenities.map(function(f) {
+    return '<span class="dp-chip on">' + f + '</span>';
+  }).join('');
+  document.getElementById('dp-src').textContent =
+    'Nguồn: ' + CONFIG.dataSource + '\nNgày thu thập: ' + CONFIG.collectedDate + '\nTọa độ: ' + p.lat + '°N, ' + p.lng + '°E (WGS84)';
+  document.getElementById('dp-desc').textContent = p.description;
+  document.getElementById('dp-dir').onclick = function() {
+    window.open('https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng, '_blank');
+  };
+  const panel = document.getElementById('dp');
+  panel.classList.add('open');
+  panel.setAttribute('aria-hidden', 'false');
+  document.getElementById('dpclose').focus();
+}
+
+document.getElementById('dpclose').addEventListener('click', function() {
+  const panel = document.getElementById('dp');
+  panel.classList.remove('open');
+  panel.setAttribute('aria-hidden', 'true');
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: Filter
+══════════════════════════════════════════════ */
+let currentCat = 'all';
+let currentQ = '';
+
+function applyFilter() {
+  const arr = PLACES.filter(function(p) {
+    const matchCat = currentCat === 'all' || p.category === currentCat;
+    const matchQ = !currentQ || p.name.toLowerCase().includes(currentQ) || p.address.toLowerCase().includes(currentQ) || p.description.toLowerCase().includes(currentQ);
+    return matchCat && matchQ;
+  });
+  renderList(arr);
+  clusterGroup.clearLayers();
+  arr.forEach(function(p) { clusterGroup.addLayer(MARKERS[p.id]); });
+}
+
+function setCategory(cat) {
+  currentCat = cat;
+  document.querySelectorAll('.hfbtn, .sbcat').forEach(function(b) {
+    if (b.dataset.c) {
+      const active = b.dataset.c === cat;
+      b.setAttribute('aria-pressed', String(active));
+    }
+  });
+  applyFilter();
+}
+
+document.querySelectorAll('.hfbtn').forEach(function(b) {
+  b.addEventListener('click', function() { setCategory(b.dataset.c); });
+});
+document.querySelectorAll('.sbcat').forEach(function(b) {
+  b.addEventListener('click', function() { setCategory(b.dataset.c); });
+});
+
+document.getElementById('qinput').addEventListener('input', function(e) {
+  currentQ = e.target.value.toLowerCase().trim();
+  applyFilter();
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: GIS Panel Toggle
+══════════════════════════════════════════════ */
+document.getElementById('gis-toggle').addEventListener('click', function() {
+  const panel = document.getElementById('gis-panel');
+  const btn = document.getElementById('gis-toggle');
+  const open = panel.classList.toggle('show');
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) updateGISAnalysis(currentFiltered);
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: Advanced Spatial Analysis
+   — Buffer / Service Area Analysis
+   — Heatmap (Kernel Density Estimation)
+══════════════════════════════════════════════ */
+document.getElementById('adv-toggle').addEventListener('click', function() {
+  const panel = document.getElementById('adv-panel');
+  const btn = document.getElementById('adv-toggle');
+  const open = panel.classList.toggle('show');
+  btn.setAttribute('aria-expanded', String(open));
+});
+
+// Tab switching
+document.querySelectorAll('.adv-tab').forEach(function(tab) {
+  tab.addEventListener('click', function() {
+    document.querySelectorAll('.adv-tab').forEach(function(t) { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
+    document.querySelectorAll('.adv-section').forEach(function(s) { s.classList.remove('show'); });
+    tab.classList.add('active');
+    tab.setAttribute('aria-selected', 'true');
+    document.getElementById('adv-' + tab.dataset.tab).classList.add('show');
+  });
+});
+
+/* ── BUFFER / SERVICE AREA ANALYSIS ──
+   Phương pháp: vẽ vùng đệm hình tròn (buffer) bán kính R quanh 1 điểm
+   bất kỳ trên bản đồ (click), sau đó đếm số POI có khoảng cách
+   Haversine đến tâm ≤ R — tương đương phép "Select by Location"
+   trong GIS chuyên dụng (vùng phục vụ / service area). */
+let bufferCircle = null;
+let bufferCenter = null;
+let bufferRadius = 500; // mét
+
+document.getElementById('buf-radius').addEventListener('input', function(e) {
+  bufferRadius = parseInt(e.target.value);
+  document.getElementById('buf-rval').textContent = bufferRadius + ' m';
+  if (bufferCenter) drawBuffer(bufferCenter);
+});
+
+function drawBuffer(latlng) {
+  bufferCenter = latlng;
+  if (bufferCircle) map.removeLayer(bufferCircle);
+  bufferCircle = L.circle(latlng, {
+    radius: bufferRadius,
+    color: '#448aff', weight: 2, fillColor: '#448aff', fillOpacity: 0.12, dashArray: '6,4'
+  }).addTo(map);
+
+  // Đếm POI trong buffer bằng Haversine (đơn vị mét)
+  const inBuffer = PLACES.filter(function(p) {
+    return haversine(latlng.lat, latlng.lng, p.lat, p.lng) <= bufferRadius;
+  });
+
+  const areaKm2 = (Math.PI * Math.pow(bufferRadius / 1000, 2));
+  const density = areaKm2 > 0 ? (inBuffer.length / areaKm2).toFixed(1) : '—';
+
+  document.getElementById('buf-stats').style.display = 'block';
+  document.getElementById('buf-center').textContent = latlng.lat.toFixed(4) + ', ' + latlng.lng.toFixed(4);
+  document.getElementById('buf-count').textContent = inBuffer.length + ' / ' + PLACES.length;
+  document.getElementById('buf-density').textContent = density + ' điểm/km²';
+
+  // Highlight tạm các marker trong buffer
+  PLACES.forEach(function(p) {
+    const inside = inBuffer.some(function(b) { return b.id === p.id; });
+    const el = MARKERS[p.id] && MARKERS[p.id].getElement && MARKERS[p.id].getElement();
+    if (el) el.style.opacity = inside ? '1' : '0.25';
+  });
+}
+
+map.on('click', function(e) {
+  // Chỉ vẽ buffer khi panel Advanced Analysis + tab Buffer đang mở, để không xung đột với thao tác bản đồ thường
+  const advOpen = document.getElementById('adv-panel').classList.contains('show');
+  const bufferTabActive = document.getElementById('adv-buffer').classList.contains('show');
+  if (advOpen && bufferTabActive) drawBuffer(e.latlng);
+});
+
+document.getElementById('buf-clear').addEventListener('click', function() {
+  if (bufferCircle) { map.removeLayer(bufferCircle); bufferCircle = null; }
+  bufferCenter = null;
+  document.getElementById('buf-stats').style.display = 'none';
+  PLACES.forEach(function(p) {
+    const el = MARKERS[p.id] && MARKERS[p.id].getElement && MARKERS[p.id].getElement();
+    if (el) el.style.opacity = '1';
+  });
+});
+
+/* ── HEATMAP / KERNEL DENSITY ESTIMATION ──
+   Dùng leaflet.heat: mỗi điểm là 1 "nhân" Gaussian, trọng số = rating/5,
+   các nhân chồng lên nhau tạo bản đồ mật độ liên tục (KDE 2D đơn giản
+   với kernel tỉ lệ nghịch theo khoảng cách pixel, tham số radius/blur). */
+let heatLayer = null;
+let heatVisible = false;
+let heatRadius = 35;
+
+function buildHeatLayer() {
+  const heatPoints = PLACES.map(function(p) {
+    return [p.lat, p.lng, p.rating / 5]; // trọng số chuẩn hóa 0–1 theo rating
+  });
+  return L.heatLayer(heatPoints, {
+    radius: heatRadius, blur: 25, maxZoom: 17,
+    gradient: { 0.2: '#0000ff', 0.4: '#00ffff', 0.6: '#00ff00', 0.8: '#ffff00', 1.0: '#ff0000' }
+  });
+}
+
+document.getElementById('heat-radius').addEventListener('input', function(e) {
+  heatRadius = parseInt(e.target.value);
+  document.getElementById('heat-rval').textContent = heatRadius + ' px';
+  if (heatVisible && heatLayer) {
+    map.removeLayer(heatLayer);
+    heatLayer = buildHeatLayer();
+    heatLayer.addTo(map);
+  }
+});
+
+document.getElementById('heat-toggle').addEventListener('click', function() {
+  const btn = document.getElementById('heat-toggle');
+  heatVisible = !heatVisible;
+  if (heatVisible) {
+    heatLayer = buildHeatLayer();
+    heatLayer.addTo(map);
+    btn.textContent = 'Ẩn Heatmap';
+  } else {
+    if (heatLayer) map.removeLayer(heatLayer);
+    btn.textContent = 'Hiện Heatmap';
+  }
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: Keyboard Navigation
+══════════════════════════════════════════════ */
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    document.getElementById('dp').classList.remove('open');
+    document.getElementById('dp').setAttribute('aria-hidden', 'true');
+    document.getElementById('gis-panel').classList.remove('show');
+  }
+});
+
+/* ══════════════════════════════════════════════
+   MODULE: Init
+══════════════════════════════════════════════ */
+document.getElementById('ga-total').textContent = PLACES.length;
+renderList(PLACES);
+setTimeout(function() { document.getElementById('ldr').classList.add('gone'); }, 1500);
+</script>
+</body>
+</html>
